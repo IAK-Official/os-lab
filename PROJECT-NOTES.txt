@@ -1,0 +1,249 @@
+===============================================================================
+OS LAB - PROJECT NOTES
+Interactive operating-systems simulations
+===============================================================================
+
+WHAT THIS IS
+------------
+A web app that teaches operating systems by running them. Fourteen lessons
+covering CPU scheduling, page replacement, concurrency and deadlock, address
+translation, disk scheduling, inodes and RAID - 105 steps in total.
+
+Every visualisation is driven by a real simulation of the algorithm. Nothing
+is a pre-recorded animation or a hand-drawn picture; the shapes on screen are
+computed from the same code that produces the numbers in the metric tiles.
+
+Built with Next.js 16 (App Router), React 19, JavaScript and Tailwind CSS v4.
+There is no TypeScript anywhere in the project.
+
+
+HOW TO RUN IT
+-------------
+Requires Node.js 20.9 or newer. Check with:  node -v
+
+    npm install        (already done - installs into node_modules\)
+    npm run dev        then open http://localhost:3000
+
+Other commands:
+
+    npm run check        Runs the simulation engines against 118 expected
+                         results. Needs NO dependencies at all - it is plain
+                         Node. Run this first if anything seems wrong; if it
+                         passes, every algorithm is correct and the problem
+                         is in the UI, not the logic.
+
+    npm run build        Pre-renders all 105 lesson steps into a static site
+                         in out\. That folder IS the whole application - it
+                         can be copied anywhere and needs no server.
+
+    npm run serve:static Serves the out\ folder locally.
+
+    npm run lint         ESLint.
+
+Note: if you change next.config.mjs or a route setting such as
+dynamicParams, stop the dev server (Ctrl+C) and start it again. Hot reload
+does not pick those up.
+
+
+===============================================================================
+FOLDER STRUCTURE
+===============================================================================
+
+os-lab-next\
+│
+├── PROJECT-NOTES.txt     This file.
+├── README.md             Same material in Markdown, for GitHub.
+│
+├── app\                  PAGES AND ROUTING  (Next.js App Router)
+│   ├── layout.js           The HTML shell wrapped around every page. Holds
+│   │                       the page title and a small script that applies the
+│   │                       saved light/dark theme BEFORE the first paint, so
+│   │                       the page never flashes white then turn dark.
+│   ├── globals.css         The only stylesheet. Imports Tailwind and defines
+│   │                       the design tokens (see DESIGN TOKENS below).
+│   ├── page.js             The home page "/" - renders the first lesson.
+│   ├── not-found.js        The styled 404 page for a mistyped address.
+│   └── [lesson]\[step]\
+│       └── page.js         Every lesson step is its own address, of the form
+│                           /lesson/step  (e.g. /raid/2 or /fcfs/1). This one
+│                           file generates all 105 of them at build time.
+│
+├── components\           THE REACT USER INTERFACE
+│   ├── LessonShell.jsx     The page frame: header, sidebar, lesson title,
+│   │                       theme toggle, keyboard arrow navigation.
+│   ├── Sidebar.jsx         The lesson list down the left.
+│   ├── Narration.jsx       The text panel under the simulation, the numbered
+│   │                       step chips, and the glossary of terms.
+│   ├── Pager.jsx           The Back / Next buttons at the bottom.
+│   ├── MetricTiles.jsx     The row of live numbers above the simulation.
+│   ├── Transport.jsx       Play / pause / restart / scrub / speed controls.
+│   ├── SimCanvas.jsx       The single bridge between React and the <canvas>.
+│   ├── icons.jsx           Two small SVG icons for the header buttons.
+│   │
+│   ├── SchedulingView.jsx  One "view" per family of lesson. A view wires a
+│   ├── PagingView.jsx      lesson's controls to its engine and its drawing
+│   ├── ThreadsView.jsx     code. GenericView is shared by the last four
+│   └── GenericView.jsx     engines, driven by controls the lesson declares.
+│
+├── lib\                  THE LOGIC - no React, no browser
+│   ├── engines\            THE SIMULATIONS. See ENGINES below.
+│   ├── render\             The drawing code. See RENDERERS below.
+│   ├── content\            THE LESSONS. See CONTENT below.
+│   ├── hooks\              Two small React helpers: the animation loop and
+│   │                       the simulation clock (play/pause/seek/speed).
+│   ├── types.js            One shared helper that clamps a time value to a
+│   │                       valid frame index.
+│   └── ui.js               Tailwind class strings used by several components
+│                           (cards, tables, the sandbox control group).
+│
+├── scripts\
+│   └── check-engines.mjs   The 118 correctness assertions. Plain Node.
+│
+├── package.json          Dependencies and the npm commands listed above.
+├── package-lock.json     Exact dependency versions. Keep this - it is what
+│                         makes the install reproducible on another machine.
+├── next.config.mjs       Next.js settings (static export, trailing slashes).
+├── postcss.config.mjs    Hooks Tailwind into the build.
+├── jsconfig.json         Makes the "@/" import prefix mean the project root.
+├── eslint.config.mjs     Linting rules.
+├── .gitignore            What Git should ignore.
+│
+├── node_modules\         GENERATED by npm install. Do not edit, do not commit
+│                         to Git. Recreate with: npm install
+├── .next\                GENERATED build cache. Safe to delete.
+├── out\                  GENERATED by npm run build - the finished static
+│                         site. Appears only after you run the build.
+└── AGENTS.md             GENERATED by Next.js on first run. Not part of the
+                          project; ignored by Git.
+
+
+===============================================================================
+HOW IT IS PUT TOGETHER
+===============================================================================
+
+The design rule behind the whole project:
+
+    NOTHING THAT COMPUTES A SIMULATION KNOWS THAT A BROWSER EXISTS.
+
+The code is three layers, and they only ever depend downward:
+
+    lib\engines\     pure functions:  simulate(config) -> {frames, summary}
+    lib\render\      pure drawing:    draw(context, frameA, frameB, t)
+    components\      React, at the edges only
+
+That separation is what makes the project testable. Because an engine is a
+plain function with no DOM and no timers, scripts\check-engines.mjs can run
+every algorithm in plain Node and compare against hand-computed textbook
+answers - no browser needed.
+
+
+ENGINES  (lib\engines\)
+-----------------------
+Each engine is ONE pure function. Given a configuration, it runs the algorithm
+to completion and returns an array of FRAMES - one snapshot of the whole
+machine per tick - plus a summary of the final metrics. No randomness, so the
+same input always gives exactly the same output.
+
+    scheduling.js    FIFO, SJF, SRTF, round robin, priority with aging,
+                     MLFQ, EDF, RMS
+    paging.js        FIFO, LRU, Optimal, Clock - several frame counts at once
+    threads.js       instruction interleaving, race conditions, counting
+                     semaphores, deadlock detection
+    translation.js   virtual-to-physical addresses, page tables, TLB hits
+    disk.js          FCFS, SSTF, SCAN, C-SCAN, LOOK, C-LOOK head movement
+    inode.js         direct and indirect block pointers, maximum file size
+    raid.js          levels 0, 1, 5, 6 - capacity, fault tolerance, write cost
+    registry.js      lets the last four engines share one GenericView
+
+WHY FRAMES MATTER: because the engine runs to completion up front, the
+timeline is just an array index. Play, pause, step backwards, scrubbing and
+speed control all fall out of that for free. There is no separate "rewind"
+code anywhere in the project.
+
+
+RENDERERS  (lib\render\)
+------------------------
+Each renderer is a plain function that paints one frame onto a 2D canvas,
+interpolating toward the next frame so motion stays smooth at any speed.
+
+Files ending in "Stage" draw the main picture (the CPU, the disk, the RAID
+array). Files ending in "Chart" draw the graph underneath it. canvas.js and
+palette.js are shared helpers.
+
+
+CONTENT  (lib\content\)
+-----------------------
+The lessons are DATA, not code. One file per lesson in lib\content\lessons\,
+numbered 01 to 14. Each lesson declares its title, its engine, its starting
+configuration, and its steps - the text, the plain-English summary, the
+glossary terms and which metric to highlight.
+
+    curriculum.js    The master list: the four modules and their lessons.
+    workloads.js     The process sets the scheduling lessons run on.
+    refstrings.js    The page-reference strings the paging lessons run on.
+    datasets.js      Disk requests, inode settings and RAID configurations.
+
+TO EDIT A LESSON'S WORDS, open its file in lib\content\lessons\. You do not
+need to touch any other file.
+
+
+DESIGN TOKENS  (app\globals.css)
+--------------------------------
+All colours are CSS custom properties (--surface-1, --accent, --text-primary
+and so on) rather than Tailwind theme values. This is deliberate and load-
+bearing: the canvas renderers read their colours at draw time with
+getComputedStyle, and a <canvas> cannot wear a CSS class.
+
+It also means light and dark mode are a single attribute flip on <html>, with
+no duplicated styles - and the simulations repaint in the new colours
+automatically.
+
+
+===============================================================================
+CORRECTNESS
+===============================================================================
+
+Run:  npm run check
+
+It asserts 118 known-correct results - hand-computed Gantt charts, page-fault
+counts, Belady's anomaly, deadlock cycles, textbook disk head-movement totals,
+RAID capacities and more. It ends with "All engine checks passed."
+
+Two real bugs this suite caught during development, both now fixed and
+guarded by assertions:
+
+  1. The priority-aging lesson used a priority gap that aging could never
+     close, so the demonstration did not actually demonstrate anything.
+
+  2. The thrashing lesson claimed no policy could help. Optimal in fact
+     halves the faults. The lesson now says, correctly, that no IMPLEMENTABLE
+     policy helps - which is the real lesson.
+
+
+===============================================================================
+COMMON EDITS - WHERE TO LOOK
+===============================================================================
+
+Change a lesson's wording ............ lib\content\lessons\<number>-<name>.js
+Change the lesson order or titles .... lib\content\curriculum.js
+Change an algorithm .................. lib\engines\<name>.js
+                                       then run: npm run check
+Change what a simulation looks like .. lib\render\<name>Stage.js
+Change the colours ................... app\globals.css  (the token block)
+Change the page frame or header ...... components\LessonShell.jsx
+Add an assertion ..................... scripts\check-engines.mjs
+
+
+===============================================================================
+NOTES ON ACCESSIBILITY AND BEHAVIOUR
+===============================================================================
+
+- The table button in the header shows every simulation as plain numbers, so
+  nothing is conveyed by colour or animation alone.
+- Left and right arrow keys move between steps, except while a control has
+  focus (so the sliders still work).
+- The system setting "reduce motion" disables transitions.
+- Each lesson step is a real address, so any step can be bookmarked, linked
+  or opened in a new tab.
+- Lesson prose is authored in this project, not typed in by users; it is
+  inserted as HTML so terms can be emphasised inline.
